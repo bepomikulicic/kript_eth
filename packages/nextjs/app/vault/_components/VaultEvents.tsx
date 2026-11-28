@@ -6,11 +6,15 @@ import { useScaffoldEventHistory, useTargetNetwork } from "~~/hooks/scaffold-eth
 
 export const VaultEvents = () => {
   const { targetNetwork } = useTargetNetwork();
+  // useScaffoldEventHistory is deprecated for production (getLogs load on public RPCs). It is fine for local/Sepolia
+  // QA; switch to an indexer (e.g. ponder) before mainnet.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- acceptable for local and Sepolia, see above
   const { data: deposits, isLoading: depositsLoading } = useScaffoldEventHistory({
     contractName: "Vault",
     eventName: "Deposited",
     watch: true,
   });
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- acceptable for local and Sepolia, see above
   const { data: withdrawals, isLoading: withdrawalsLoading } = useScaffoldEventHistory({
     contractName: "Vault",
     eventName: "Withdrawn",
