@@ -4825,6 +4825,7 @@ __metadata:
     eslint-config-prettier: "npm:^10.1.8"
     eslint-plugin-prettier: "npm:^5.5.6"
     ethers: "npm:^6.17.0"
+    forge-std: "foundry-rs/forge-std#v1.16.2"
     globals: "npm:^17.13.0"
     hardhat: "npm:^3.18.1"
     hardhat-deploy: "npm:2.4.0"
@@ -11566,6 +11567,13 @@ __metadata:
     cross-spawn: "npm:^7.0.0"
     signal-exit: "npm:^4.0.1"
   checksum: 10/087edd44857d258c4f73ad84cb8df980826569656f2550c341b27adf5335354393eec24ea2fabd43a253233fb27cee177ebe46bd0b7ea129c77e87cb1e9936fb
+  languageName: node
+  linkType: hard
+
+"forge-std@foundry-rs/forge-std#v1.16.2":
+  version: 1.16.2
+  resolution: "forge-std@https://github.com/foundry-rs/forge-std.git#commit=bf647bd6046f2f7da30d0c2bf435e5c76a780c1b"
+  checksum: 10/8a5ce787815c9c93de665902ebea25417cfadd07021f80ac30d71affd16f6a41384a4656f5901f5de99efd589050fdb72fe8e59c3f8e27e50a40adc2104f08ad
   languageName: node
   linkType: hard
 

@@ -15,6 +15,22 @@ const providerApiKey = process.env.ALCHEMY_API_KEY || "IZYEU2cWBgnFmgiTAgpWD";
 
 export const etherscanApiKey = process.env.ETHERSCAN_API_KEY || "DNXJA8RX2Q3VZ4URQIWP7Z68CJXQZSC6AW";
 
+export const sepoliaRpcUrl = process.env.SEPOLIA_RPC_URL || `https://eth-sepolia.g.alchemy.com/v2/${providerApiKey}`;
+
+// FORK_NETWORK=sepolia is set by `yarn fork:sepolia`; MAINNET_FORKING_ENABLED is the original SE-2 `yarn fork`.
+const isSepoliaFork = process.env.FORK_NETWORK === "sepolia";
+
+const parseForkBlockNumber = (value?: string) => {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`FORK_BLOCK_NUMBER must be a non-negative integer, got "${value}"`);
+  }
+  return Number(trimmed);
+};
+
+export const forkBlockNumber = parseForkBlockNumber(process.env.FORK_BLOCK_NUMBER);
+
 export default defineConfig({
   plugins: [hardhatToolbox, HardhatDeploy],
   solidity: {
@@ -53,9 +69,11 @@ export default defineConfig({
     },
     hardhat: {
       type: "edr-simulated",
+      // The fork keeps chainId 31337, so the frontend uses NEXT_PUBLIC_TARGET_NETWORK=local for it.
       forking: {
-        url: `https://eth-mainnet.g.alchemy.com/v2/${providerApiKey}`,
-        enabled: process.env.MAINNET_FORKING_ENABLED === "true",
+        url: isSepoliaFork ? sepoliaRpcUrl : `https://eth-mainnet.g.alchemy.com/v2/${providerApiKey}`,
+        enabled: isSepoliaFork || process.env.MAINNET_FORKING_ENABLED === "true",
+        ...(isSepoliaFork && forkBlockNumber !== undefined ? { blockNumber: forkBlockNumber } : {}),
       },
     },
     mainnet: {
@@ -65,7 +83,7 @@ export default defineConfig({
     },
     sepolia: {
       type: "http",
-      url: `https://eth-sepolia.g.alchemy.com/v2/${providerApiKey}`,
+      url: sepoliaRpcUrl,
       accounts: [deployerPrivateKey],
     },
     optimism: {
