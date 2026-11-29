@@ -8,15 +8,18 @@
   <meta name="description" content="Lokalni Web3 bug bounty demo s privatnim prijavama ranjivosti.">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/discussion.css">
+  <link rel="stylesheet" href="/details.css">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="#top" aria-label="Patchboard početna"><span class="brand-icon">✳</span> PATCHBOARD<span class="brand-dot">.</span></a>
-    <nav aria-label="Glavna navigacija"><a href="#natjecaji">Natječaji</a><a href="#prijava">Prijavi ranjivost</a><a href="#organizator">Za organizatore</a></nav>
+    <nav aria-label="Glavna navigacija"><a href="#natjecaji">Natječaji</a><a id="myReportsNav" href="#moje-prijave" hidden>Moje prijave</a><a href="#prijava">Prijavi ranjivost</a><a href="#organizator">Za organizatore</a></nav>
     <button id="connectButton" class="button button-small button-outline">Spoji novčanik</button>
+    <button id="disconnectButton" class="button button-small button-outline" hidden>Odspoji</button>
   </header>
 
   <main id="top">
+    <div id="staleChainNotice" class="stale-chain-notice" role="alert" hidden>Stari ugovor više ne postoji na lokalnom lancu. Zaustavi web, pokreni <code>npm run reset:local</code>, zatim ponovno pokreni web i postavi novi ugovor. Stari podaci bit će arhivirani.</div>
     <section class="hero">
       <div class="hero-content">
         <div class="eyebrow"><span class="live-dot"></span> LOKALNI WEB3 DEMO</div>
@@ -38,9 +41,32 @@
     </section>
 
     <section id="natjecaji" class="section-wrap bounties-section">
-      <div class="section-head"><div><span class="section-kicker">AKTIVNI PROGRAMI</span><h2>Natječaji</h2></div><span id="bountyCount" class="count-pill">0 natječaja</span></div>
+      <div class="section-head"><div><span class="section-kicker">OBJAVLJENI PROGRAMI</span><h2>Natječaji</h2></div><span id="bountyCount" class="count-pill">0 natječaja</span></div>
       <div id="bountyList" class="bounty-grid"></div>
       <div id="emptyBounties" class="empty-state"><span>✳</span><h3>Još nema natječaja</h3><p>Spoji novčanik i objavi prvi lokalni bounty.</p></div>
+    </section>
+
+    <section id="programDetail" class="section-wrap program-detail" hidden>
+      <button id="detailBackButton" class="detail-back" type="button">Svi natječaji</button>
+      <div class="detail-heading">
+        <div><span id="detailStatus" class="detail-status"></span><h2 id="detailTitle"></h2><p id="detailSubtitle"></p></div>
+        <span id="detailId" class="detail-id"></span>
+      </div>
+      <div class="detail-layout">
+        <div class="detail-main">
+          <article class="detail-panel"><h3>Uvod</h3><p id="detailDescription" class="detail-prose"></p></article>
+          <article class="detail-panel"><h3>Opseg testiranja</h3><p class="detail-hint">Prije istraživanja provjeri što je dopušteno testirati.</p><p id="detailScope" class="detail-prose"></p></article>
+          <article class="detail-panel"><h3>Kako rade prijava i nagrada</h3><div class="detail-rules"><p>Prijava se kriptira u pregledniku i dostupna je organizatoru natječaja.</p><p>Organizator može odabrati jednu prijavu i isplatiti položenu nagradu prije isteka roka.</p><p>Ako nagrada nije isplaćena, organizator je može vratiti nakon isteka roka. Zatvaranje prijava prije roka ne vraća nagradu odmah.</p></div></article>
+          <article class="detail-panel"><div class="detail-panel-heading"><h3>Javna rasprava</h3><span id="detailCommentCount"></span></div><div id="detailComments"></div><button id="detailDiscussionButton" class="button button-outline detail-discussion-button" type="button">Otvori raspravu</button></article>
+        </div>
+        <aside class="detail-side"><div class="detail-summary"><span class="section-kicker">SAŽETAK NATJEČAJA</span><h3 id="detailOrganizerName"></h3><p id="detailOrganizerAddress" class="detail-address"></p><div class="detail-facts"><div><small>NAGRADA</small><strong id="detailReward"></strong></div><div><small>ROK</small><strong id="detailDeadline"></strong></div><div><small>OBJAVLJENO</small><strong id="detailCreated"></strong></div><div><small>STANJE NAGRADE</small><strong id="detailEscrow"></strong></div></div><div id="detailActions" class="detail-actions"></div><p id="detailActionHint" class="detail-action-hint"></p></div></aside>
+      </div>
+    </section>
+
+    <section id="moje-prijave" class="section-wrap my-reports-section" hidden>
+      <div class="section-head"><div><span class="section-kicker">OBAVIJESTI</span><h2>Moje prijave</h2></div><button id="myReportsRefreshButton" class="button button-small button-outline">Osvježi status</button></div>
+      <p class="my-reports-note">Status isplate provjerava se na lokalnom lancu. Detalji ranjivosti ostaju privatni.</p>
+      <div id="myReports"></div>
     </section>
 
     <section id="discussionSection" class="section-wrap discussion-section" hidden>
@@ -54,7 +80,7 @@
       <div id="prijava" class="form-card">
         <span class="section-kicker">ZA ISTRAŽIVAČE</span><h2>Prijavi ranjivost</h2><p class="form-intro">Detalji ostaju izvan blockchaina i kriptiraju se za organizatora.</p>
         <form id="reportForm">
-          <label>Natječaj<select name="bountyId" id="reportBounty" required><option value="">Odaberi natječaj</option></select></label>
+          <label>Natječaj<select name="bountyId" id="reportBounty" required><option value="">Odaberi tuđi natječaj</option></select></label>
           <label>Naslov prijave<input name="title" required maxlength="120" placeholder="npr. Neovlašten pristup računu"></label>
           <label>Opis i koraci za reprodukciju<textarea name="details" required rows="7" maxlength="20000" placeholder="Opiši problem, utjecaj i korake za reprodukciju..."></textarea></label>
           <button class="button button-primary" type="submit">Kriptiraj i pošalji</button>

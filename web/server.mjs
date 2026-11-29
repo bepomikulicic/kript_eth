@@ -3,16 +3,20 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Contract, JsonRpcProvider, isAddress, verifyMessage } from "ethers";
+import { Contract, Interface, JsonRpcProvider, isAddress, isHexString, verifyMessage } from "ethers";
 
 const root = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const projectRoot = resolve(root, "..");
 const dataDir = join(projectRoot, ".local-data");
 const dataFile = process.env.PATCHBOARD_DATA_FILE ? resolve(process.env.PATCHBOARD_DATA_FILE) : join(dataDir, "app.json");
 const port = Number(process.env.PORT || 4173);
-const empty = () => ({ contractAddress: null, bounties: [], reports: [], comments: [] });
-const chain = new JsonRpcProvider("http://127.0.0.1:8545");
-const boardAbi = ["function bounties(uint256) view returns (address organizer, uint256 reward, uint64 deadline, uint8 status, string metadataURI)"];
+const empty = () => ({ contractAddress: null, bounties: [], reports: [], comments: [], awards: [] });
+const chain = new JsonRpcProvider(process.env.PATCHBOARD_RPC_URL || "http://127.0.0.1:8545");
+const boardAbi = [
+  "function bounties(uint256) view returns (address organizer, uint256 reward, uint64 deadline, uint8 status, string metadataURI)",
+  "event BountyAwarded(uint256 indexed id, address indexed recipient, uint256 reward)",
+];
+const boardInterface = new Interface(boardAbi);
 
 async function load() {
   if (!existsSync(dataFile)) return empty();
@@ -43,6 +47,7 @@ const files = new Map([
   ["/app.js", [join(root, "app.js"), "text/javascript; charset=utf-8"]],
   ["/style.css", [join(root, "style.css"), "text/css; charset=utf-8"]],
   ["/discussion.css", [join(root, "discussion.css"), "text/css; charset=utf-8"]],
+  ["/details.css", [join(root, "details.css"), "text/css; charset=utf-8"]],
   ["/ethers.js", [join(projectRoot, "node_modules/ethers/dist/ethers.umd.min.js"), "text/javascript; charset=utf-8"]],
   ["/contract-artifact", [join(projectRoot, "artifacts/contracts/BountyBoard.sol/BountyBoard.json"), "application/json; charset=utf-8"]],
 ]);
@@ -52,7 +57,25 @@ createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${port}`);
     if (req.method === "GET" && url.pathname === "/api/state") {
       const data = await load();
-      return json(res, 200, { contractAddress: data.contractAddress, bounties: data.bounties });
+      let staleContract = false;
+      if (data.contractAddress) {
+        try { staleContract = await chain.getCode(data.contractAddress) === "0x"; }
+        catch { /* The local chain may be temporarily unavailable. */ }
+      }
+      const board = data.contractAddress && !staleContract ? new Contract(data.contractAddress, boardAbi, chain) : null;
+      const bounties = await Promise.all(data.bounties.map(async (bounty) => {
+        if (!board) return { ...bounty, chain: null };
+        try {
+          const onchain = await board.bounties(bounty.id);
+          if (onchain.organizer.toLowerCase() !== bounty.organizer.toLowerCase()) return { ...bounty, chain: null };
+          return { ...bounty, chain: {
+            reward: onchain.reward.toString(), deadline: Number(onchain.deadline), status: Number(onchain.status),
+          } };
+        } catch {
+          return { ...bounty, chain: null };
+        }
+      }));
+      return json(res, 200, { contractAddress: data.contractAddress, staleContract, bounties });
     }
     if (req.method === "POST" && url.pathname === "/api/platform") {
       const input = await body(req);
@@ -101,7 +124,11 @@ createServer(async (req, res) => {
         return json(res, 400, { error: "Neispravni kriptirani podaci." });
       }
       const data = await load();
-      if (!data.bounties.some((item) => item.id === input.bountyId)) return json(res, 404, { error: "Natječaj ne postoji." });
+      const bounty = data.bounties.find((item) => item.id === input.bountyId);
+      if (!bounty) return json(res, 404, { error: "Natječaj ne postoji." });
+      if (input.reporter.toLowerCase() === bounty.organizer.toLowerCase()) {
+        return json(res, 403, { error: "Ne možeš prijaviti vlastiti natječaj." });
+      }
       const signed = JSON.stringify({ bountyId: input.bountyId, reporter: input.reporter, iv: input.iv,
         wrappedKey: input.wrappedKey, ciphertext: input.ciphertext });
       if (verifyMessage(signed, input.signature).toLowerCase() !== input.reporter.toLowerCase()) {
@@ -118,10 +145,121 @@ createServer(async (req, res) => {
       await save(data);
       return json(res, 201, { id: report.id });
     }
-    if (req.method === "GET" && url.pathname === "/api/reports") {
-      const bountyId = Number(url.searchParams.get("bountyId"));
+    if (req.method === "POST" && url.pathname === "/api/reports/inbox") {
+      const input = await body(req);
+      if (!Number.isSafeInteger(input.bountyId) || input.bountyId < 0 || !isAddress(input.organizer) ||
+          !Number.isSafeInteger(input.timestamp) || Math.abs(Date.now() - input.timestamp) > 300_000 ||
+          typeof input.signature !== "string") {
+        return json(res, 400, { error: "Neispravan zahtjev za prijave." });
+      }
       const data = await load();
-      return json(res, 200, data.reports.filter((report) => report.bountyId === bountyId));
+      const bounty = data.bounties.find((item) => item.id === input.bountyId);
+      if (!bounty) return json(res, 404, { error: "Natječaj ne postoji." });
+      const signed = JSON.stringify({ bountyId: input.bountyId, organizer: input.organizer, timestamp: input.timestamp });
+      let signer;
+      try { signer = verifyMessage(signed, input.signature); } catch { /* Invalid signature. */ }
+      if (bounty.organizer.toLowerCase() !== input.organizer.toLowerCase() ||
+          signer?.toLowerCase() !== bounty.organizer.toLowerCase()) {
+        return json(res, 403, { error: "Samo organizator može dohvatiti prijave." });
+      }
+      return json(res, 200, data.reports.filter((report) => report.bountyId === input.bountyId));
+    }
+    if (req.method === "POST" && url.pathname === "/api/awards") {
+      const input = await body(req);
+      if (typeof input.reportId !== "string" || !Number.isSafeInteger(input.bountyId) || input.bountyId < 0 ||
+          !isAddress(input.organizer) || !isAddress(input.recipient) || !isHexString(input.txHash, 32) ||
+          typeof input.signature !== "string") {
+        return json(res, 400, { error: "Neispravni podaci o isplati." });
+      }
+      const data = await load();
+      const report = data.reports.find((item) => item.id === input.reportId && item.bountyId === input.bountyId);
+      const bounty = data.bounties.find((item) => item.id === input.bountyId);
+      if (!report || !bounty) return json(res, 404, { error: "Prijava ili natječaj ne postoji." });
+      const signed = JSON.stringify({ reportId: input.reportId, bountyId: input.bountyId,
+        organizer: input.organizer, recipient: input.recipient });
+      let signer;
+      try { signer = verifyMessage(signed, input.signature); } catch { /* Invalid signature. */ }
+      if (signer?.toLowerCase() !== bounty.organizer.toLowerCase() ||
+          input.organizer.toLowerCase() !== bounty.organizer.toLowerCase() ||
+          input.recipient.toLowerCase() !== report.reporter.toLowerCase()) {
+        return json(res, 403, { error: "Potpis ili primatelj isplate nije valjan." });
+      }
+      const receipt = await chain.getTransactionReceipt(input.txHash);
+      if (!receipt || receipt.status !== 1 || receipt.to?.toLowerCase() !== data.contractAddress?.toLowerCase()) {
+        return json(res, 409, { error: "Isplata nije potvrđena na ugovoru." });
+      }
+      const awarded = receipt.logs.filter((log) => log.address.toLowerCase() === data.contractAddress.toLowerCase())
+        .map((log) => { try { return boardInterface.parseLog(log); } catch { return null; } })
+        .find((event) => event?.name === "BountyAwarded" && Number(event.args.id) === input.bountyId &&
+          event.args.recipient.toLowerCase() === input.recipient.toLowerCase());
+      if (!awarded) return json(res, 409, { error: "Transakcija ne isplaćuje ovu prijavu." });
+      data.awards ??= [];
+      const previous = data.awards.find((item) => item.bountyId === input.bountyId);
+      if (previous) {
+        if (previous.reportId === input.reportId && previous.txHash.toLowerCase() === input.txHash.toLowerCase()) {
+          return json(res, 200, previous);
+        }
+        return json(res, 409, { error: "Isplata je već povezana s drugom prijavom." });
+      }
+      const award = { reportId: input.reportId, bountyId: input.bountyId, recipient: input.recipient,
+        reward: awarded.args.reward.toString(), txHash: input.txHash, createdAt: new Date().toISOString() };
+      data.awards.push(award);
+      await save(data);
+      return json(res, 201, award);
+    }
+    if (req.method === "POST" && url.pathname === "/api/reports/mine") {
+      const input = await body(req);
+      if (!isAddress(input.reporter) || !Number.isSafeInteger(input.timestamp) ||
+          Math.abs(Date.now() - input.timestamp) > 300_000 || typeof input.signature !== "string") {
+        return json(res, 400, { error: "Neispravan zahtjev za moje prijave." });
+      }
+      const signed = JSON.stringify({ reporter: input.reporter, timestamp: input.timestamp });
+      let signer;
+      try { signer = verifyMessage(signed, input.signature); } catch { /* Invalid signature. */ }
+      if (signer?.toLowerCase() !== input.reporter.toLowerCase()) {
+        return json(res, 403, { error: "Samo prijavitelj može vidjeti status svojih prijava." });
+      }
+      const data = await load();
+      const reports = data.reports.filter((report) => report.reporter.toLowerCase() === input.reporter.toLowerCase());
+      const board = data.contractAddress ? new Contract(data.contractAddress, boardAbi, chain) : null;
+      const chainState = new Map();
+      await Promise.all([...new Set(reports.map((report) => report.bountyId))].map(async (id) => {
+        try {
+          const bounty = data.bounties.find((item) => item.id === id);
+          const onchain = await board.bounties(id);
+          if (onchain.organizer.toLowerCase() !== bounty.organizer.toLowerCase()) return;
+          let payout = null;
+          if (Number(onchain.status) === 1) {
+            const events = await board.queryFilter(board.filters.BountyAwarded(id), 0, "latest");
+            const event = events.at(-1);
+            if (event) payout = { recipient: event.args.recipient, reward: event.args.reward.toString(), txHash: event.transactionHash };
+          }
+          chainState.set(id, { status: Number(onchain.status), reward: onchain.reward.toString(),
+            deadline: Number(onchain.deadline), payout });
+        } catch { /* The local chain may have been restarted. */ }
+      }));
+      const mine = reports.map((report) => {
+        const bounty = data.bounties.find((item) => item.id === report.bountyId);
+        const onchain = chainState.get(report.bountyId);
+        const recorded = (data.awards || []).find((item) => item.bountyId === report.bountyId);
+        let status = "pending";
+        let awardedAmount = null;
+        let txHash = null;
+        if (!onchain) status = "unknown";
+        else if (onchain.status === 1) {
+          if (recorded) {
+            status = recorded.reportId === report.id ? "awarded" : "not_selected";
+            if (status === "awarded") { awardedAmount = recorded.reward; txHash = recorded.txHash; }
+          } else if (onchain.payout?.recipient.toLowerCase() === report.reporter.toLowerCase()) {
+            status = "account_rewarded";
+            awardedAmount = onchain.payout.reward;
+            txHash = onchain.payout.txHash;
+          } else status = "not_selected";
+        } else if (onchain.status === 2 || onchain.deadline < Date.now() / 1000) status = "not_selected";
+        return { id: report.id, bountyId: report.bountyId, bountyTitle: bounty?.title || `Natječaj #${report.bountyId}`,
+          createdAt: report.createdAt, status, reward: onchain?.reward || null, awardedAmount, txHash };
+      });
+      return json(res, 200, mine);
     }
     if (req.method === "POST" && url.pathname === "/api/comments") {
       const input = await body(req);

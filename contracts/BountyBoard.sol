@@ -3,7 +3,7 @@ pragma solidity ^0.8.39;
 
 /// @notice Holds bounty rewards. Vulnerability reports are never stored here.
 contract BountyBoard {
-  enum Status { Open, Awarded, Refunded }
+  enum Status { Open, Awarded, Refunded, Stopped }
 
   struct Bounty {
     address organizer;
@@ -27,6 +27,7 @@ contract BountyBoard {
   error TransferFailed();
 
   event BountyCreated(uint256 indexed id, address indexed organizer, uint256 reward, uint64 deadline, string metadataURI);
+  event BountyStopped(uint256 indexed id, address indexed organizer);
   event BountyAwarded(uint256 indexed id, address indexed recipient, uint256 reward);
   event BountyRefunded(uint256 indexed id, address indexed organizer, uint256 reward);
 
@@ -40,10 +41,10 @@ contract BountyBoard {
   }
 
   function award(uint256 id, address payable recipient) external {
-    Bounty storage bounty = _openBounty(id);
+    Bounty storage bounty = _unsettledBounty(id);
     if (msg.sender != bounty.organizer) revert NotOrganizer();
     if (block.timestamp > bounty.deadline) revert DeadlinePassed();
-    if (recipient == address(0) || recipient == address(this)) revert InvalidRecipient();
+    if (recipient == address(0) || recipient == address(this) || recipient == bounty.organizer) revert InvalidRecipient();
 
     bounty.status = Status.Awarded;
     uint256 reward = bounty.reward;
@@ -53,7 +54,7 @@ contract BountyBoard {
   }
 
   function refund(uint256 id) external {
-    Bounty storage bounty = _openBounty(id);
+    Bounty storage bounty = _unsettledBounty(id);
     if (msg.sender != bounty.organizer) revert NotOrganizer();
     if (block.timestamp <= bounty.deadline) revert DeadlineNotPassed();
 
@@ -64,9 +65,20 @@ contract BountyBoard {
     emit BountyRefunded(id, bounty.organizer, reward);
   }
 
-  function _openBounty(uint256 id) private view returns (Bounty storage bounty) {
+  /// @notice Stops new reports while keeping the reward available for existing reports.
+  function stop(uint256 id) external {
+    Bounty storage bounty = _unsettledBounty(id);
+    if (msg.sender != bounty.organizer) revert NotOrganizer();
+    if (bounty.status != Status.Open) revert BountyClosed();
+    if (block.timestamp > bounty.deadline) revert DeadlinePassed();
+
+    bounty.status = Status.Stopped;
+    emit BountyStopped(id, msg.sender);
+  }
+
+  function _unsettledBounty(uint256 id) private view returns (Bounty storage bounty) {
     if (id >= nextBountyId) revert BountyNotFound();
     bounty = bounties[id];
-    if (bounty.status != Status.Open) revert BountyClosed();
+    if (bounty.status != Status.Open && bounty.status != Status.Stopped) revert BountyClosed();
   }
 }

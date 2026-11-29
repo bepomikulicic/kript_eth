@@ -4,7 +4,8 @@
   "main": "index.js",
   "license": "MIT",
   "scripts": {
-    "dev": "node web/server.mjs"
+    "dev": "node web/server.mjs",
+    "reset:local": "node scripts/reset-local.mjs"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-ethers": "^4.0.15",

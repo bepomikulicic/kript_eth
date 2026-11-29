@@ -41,6 +41,13 @@ contract BountyBoardTest is Test {
     board.award(id, payable(reporter));
   }
 
+  function test_OrganizerCannotAwardSelf() public {
+    uint256 id = _create();
+    vm.prank(organizer);
+    vm.expectRevert(BountyBoard.InvalidRecipient.selector);
+    board.award(id, payable(organizer));
+  }
+
   function test_AwardPaysOnce() public {
     uint256 id = _create();
     vm.prank(organizer);
@@ -70,5 +77,39 @@ contract BountyBoardTest is Test {
     vm.prank(organizer);
     vm.expectRevert(BountyBoard.DeadlinePassed.selector);
     board.award(id, payable(reporter));
+  }
+
+  function test_StopKeepsRewardForExistingReport() public {
+    uint256 id = _create();
+    vm.expectRevert(BountyBoard.NotOrganizer.selector);
+    board.stop(id);
+
+    vm.prank(organizer);
+    board.stop(id);
+    (,,, BountyBoard.Status status,) = board.bounties(id);
+    assertEq(uint256(status), uint256(BountyBoard.Status.Stopped));
+    assertEq(address(board).balance, 1 ether);
+
+    vm.prank(organizer);
+    vm.expectRevert(BountyBoard.BountyClosed.selector);
+    board.stop(id);
+
+    vm.prank(organizer);
+    board.award(id, payable(reporter));
+    assertEq(reporter.balance, 1 ether);
+  }
+
+  function test_StoppedBountyCanBeRefundedAfterDeadline() public {
+    uint256 id = _create();
+    vm.prank(organizer);
+    board.stop(id);
+    vm.prank(organizer);
+    vm.expectRevert(BountyBoard.DeadlineNotPassed.selector);
+    board.refund(id);
+
+    vm.warp(block.timestamp + 1 days + 1);
+    vm.prank(organizer);
+    board.refund(id);
+    assertEq(organizer.balance, 10 ether);
   }
 }

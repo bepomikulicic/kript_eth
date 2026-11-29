@@ -8,3 +8,22 @@
 .inbox-card small{font-size:14px}
 .inbox-card h3{font-size:19px}
 .inbox-notice{background:#eaf2e5;color:#295a30;padding:14px 18px;border-radius:9px;font-weight:700}
+.bounty-scope{background:#f3f7ef;border-radius:8px;padding:12px 14px;margin-top:14px}
+.bounty-scope strong{font-size:12px;color:#356b31}
+.bounty-scope p{white-space:pre-wrap;min-height:0;margin:5px 0 0;font-size:13px;color:#47576c}
+.topbar #disconnectButton{margin-left:-30px}
+@media(max-width:900px){.topbar #disconnectButton{margin-left:0}}
+.inbox-card button:disabled{cursor:wait;opacity:.55}
+.stale-chain-notice{background:#fff2d8;color:#6b4700;padding:16px max(24px,calc((100vw - 1200px)/2));line-height:1.5;font-weight:650}
+.stale-chain-notice code{background:#ffe5ab;padding:2px 5px;border-radius:4px}
+.my-reports-section{padding-top:20px}
+.my-reports-section .button-outline{color:#263b55;border-color:#b4c2d5}
+.my-reports-note{color:#66768d;margin:0 0 22px;line-height:1.5}
+.my-report-card{background:#fff;border:1px solid #dce5ef;border-radius:12px;padding:20px;margin-bottom:12px}
+.my-report-card h3{margin:8px 0;font-size:19px}
+.my-report-card small{color:#73839a}
+.my-report-card p{color:#52627a;line-height:1.5;margin:10px 0}
+.my-report-card strong{display:block;color:#1b6b37;margin-top:8px}
+.my-report-status{font-size:12px;font-weight:850;letter-spacing:.08em;color:#4a6d9b}
+.my-report-status.awarded{color:#20804d}
+.my-report-status.not_selected{color:#8a6670}
