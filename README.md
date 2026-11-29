@@ -2,7 +2,7 @@
 
 **BountyBoard** je hackathon prototip platforme za bug bounty natječaje. Organizator položi nagradu u pametni ugovor, istraživač privatno prijavi ranjivost, a nakon potvrde prijave ugovor isplaćuje nagradu. Detalji ranjivosti ne objavljuju se na blockchainu.
 
-🎥 **[Pogledaj Loom demo](https://www.loom.com/share/327b535664bf41a09023e7c1a31e2608)**
+🎥 **[Pogledaj Loom demo](https://www.loom.com/share/8186ee2db9594911a90c0fbfcd78f41c)**
 
 💻 **[GitHub repozitorij](https://github.com/bepomikulicic/kript_eth)**
 
