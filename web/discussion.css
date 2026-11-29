@@ -1,0 +1,10 @@
+.discussion-section{padding-top:10px}
+.discussion-note{color:#66768d;margin:0 0 20px;line-height:1.6}
+.comment-card{background:#fff;border:1px solid #dde6f0;border-radius:10px;padding:18px 20px;margin-bottom:10px}
+.comment-card small{color:#7b8a9e;font-size:13px}
+.comment-card p{white-space:pre-wrap;line-height:1.6;margin:10px 0 0}
+#commentForm{background:#fff;border:1px solid #dde6f0;border-radius:12px;padding:22px;display:grid;gap:14px;margin-top:15px}
+#commentForm .button{justify-self:start}
+.inbox-card small{font-size:14px}
+.inbox-card h3{font-size:19px}
+.inbox-notice{background:#eaf2e5;color:#295a30;padding:14px 18px;border-radius:9px;font-weight:700}
