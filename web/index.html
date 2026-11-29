@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1328">
-  <title>Patchboard — bug bounty natječaji</title>
-  <meta name="description" content="Lokalni Web3 bug bounty demo s privatnim prijavama ranjivosti.">
+  <title>BountyBoard</title>
+  <meta name="description" content="a">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/discussion.css">
   <link rel="stylesheet" href="/details.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#top" aria-label="Patchboard početna"><span class="brand-icon">✳</span> PATCHBOARD<span class="brand-dot">.</span></a>
+    <a class="brand" href="#top" aria-label="BountyBoard početna"><span class="brand-icon">✳</span> BOUNTYBOARD<span class="brand-dot">.</span></a>
     <nav aria-label="Glavna navigacija"><a href="#natjecaji">Natječaji</a><a id="myReportsNav" href="#moje-prijave" hidden>Moje prijave</a><a href="#prijava">Prijavi ranjivost</a><a href="#organizator">Za organizatore</a></nav>
     <button id="connectButton" class="button button-small button-outline">Spoji novčanik</button>
     <button id="disconnectButton" class="button button-small button-outline" hidden>Odspoji</button>
@@ -22,13 +22,13 @@
     <div id="staleChainNotice" class="stale-chain-notice" role="alert" hidden>Stari ugovor više ne postoji na lokalnom lancu. Zaustavi web, pokreni <code>npm run reset:local</code>, zatim ponovno pokreni web i postavi novi ugovor. Stari podaci bit će arhivirani.</div>
     <section class="hero">
       <div class="hero-content">
-        <div class="eyebrow"><span class="live-dot"></span> LOKALNI WEB3 DEMO</div>
+        <div class="eyebrow"><span class="live-dot"></span> <span id="networkLabel">LOKALNI WEB3 DEMO</span></div>
         <h1>Sigurniji kod.<br><em>Poštene nagrade.</em></h1>
         <p>Pronađi bug bounty natječaj, pošalji prijavu privatno i primi nagradu kroz pametni ugovor.</p>
         <div class="hero-actions"><a class="button button-primary" href="#natjecaji">Istraži natječaje</a><a class="button button-quiet" href="#kako-radi">Kako radi <span aria-hidden="true">↓</span></a></div>
       </div>
       <div class="hero-panel" aria-hidden="true">
-        <div class="panel-top"><span>PATCHBOARD / SIGNAL</span><span>● ● ●</span></div>
+        <div class="panel-top"><span>BOUNTYBOARD / SIGNAL</span><span>● ● ●</span></div>
         <div class="signal-grid"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
         <div class="signal-card"><span class="signal-icon">⌁</span><div><strong>Vulnerability report</strong><small>Encrypted before upload</small></div><span class="shield">PRIVATE</span></div>
         <div class="panel-bottom"><span>ON-CHAIN REWARDS</span><span>OFF-CHAIN REPORTS</span></div>
@@ -43,7 +43,7 @@
     <section id="natjecaji" class="section-wrap bounties-section">
       <div class="section-head"><div><span class="section-kicker">OBJAVLJENI PROGRAMI</span><h2>Natječaji</h2></div><span id="bountyCount" class="count-pill">0 natječaja</span></div>
       <div id="bountyList" class="bounty-grid"></div>
-      <div id="emptyBounties" class="empty-state"><span>✳</span><h3>Još nema natječaja</h3><p>Spoji novčanik i objavi prvi lokalni bounty.</p></div>
+      <div id="emptyBounties" class="empty-state"><span>✳</span><h3>Još nema natječaja</h3><p>Spoji novčanik i objavi prvi natječaj.</p></div>
     </section>
 
     <section id="programDetail" class="section-wrap program-detail" hidden>
@@ -59,13 +59,13 @@
           <article class="detail-panel"><h3>Kako rade prijava i nagrada</h3><div class="detail-rules"><p>Prijava se kriptira u pregledniku i dostupna je organizatoru natječaja.</p><p>Organizator može odabrati jednu prijavu i isplatiti položenu nagradu prije isteka roka.</p><p>Ako nagrada nije isplaćena, organizator je može vratiti nakon isteka roka. Zatvaranje prijava prije roka ne vraća nagradu odmah.</p></div></article>
           <article class="detail-panel"><div class="detail-panel-heading"><h3>Javna rasprava</h3><span id="detailCommentCount"></span></div><div id="detailComments"></div><button id="detailDiscussionButton" class="button button-outline detail-discussion-button" type="button">Otvori raspravu</button></article>
         </div>
-        <aside class="detail-side"><div class="detail-summary"><span class="section-kicker">SAŽETAK NATJEČAJA</span><h3 id="detailOrganizerName"></h3><p id="detailOrganizerAddress" class="detail-address"></p><div class="detail-facts"><div><small>NAGRADA</small><strong id="detailReward"></strong></div><div><small>ROK</small><strong id="detailDeadline"></strong></div><div><small>OBJAVLJENO</small><strong id="detailCreated"></strong></div><div><small>STANJE NAGRADE</small><strong id="detailEscrow"></strong></div></div><div id="detailActions" class="detail-actions"></div><p id="detailActionHint" class="detail-action-hint"></p></div></aside>
+        <aside class="detail-side"><div class="detail-summary"><span class="section-kicker">SAŽETAK NATJEČAJA</span><h3 id="detailOrganizerName"></h3><p id="detailOrganizerAddress" class="detail-address"></p><div class="detail-facts"><div><small>NAGRADA ISTRAŽIVAČU</small><strong id="detailReward"></strong></div><div><small>PROVIZIJA PLATFORME</small><strong id="detailPlatformFee"></strong></div><div><small>ROK</small><strong id="detailDeadline"></strong></div><div><small>OBJAVLJENO</small><strong id="detailCreated"></strong></div><div><small>STANJE NAGRADE</small><strong id="detailEscrow"></strong></div></div><div id="detailActions" class="detail-actions"></div><p id="detailActionHint" class="detail-action-hint"></p></div></aside>
       </div>
     </section>
 
     <section id="moje-prijave" class="section-wrap my-reports-section" hidden>
       <div class="section-head"><div><span class="section-kicker">OBAVIJESTI</span><h2>Moje prijave</h2></div><button id="myReportsRefreshButton" class="button button-small button-outline">Osvježi status</button></div>
-      <p class="my-reports-note">Status isplate provjerava se na lokalnom lancu. Detalji ranjivosti ostaju privatni.</p>
+      <p class="my-reports-note">Status isplate provjerava se na <span id="reportsNetwork">lokalnom lancu</span>. Detalji ranjivosti ostaju privatni.</p>
       <div id="myReports"></div>
     </section>
 
@@ -92,16 +92,17 @@
           <label>Naziv programa<input name="title" required minlength="3" maxlength="100" placeholder="npr. Sigurnost moje aplikacije"></label>
           <label>Opis<input name="description" required maxlength="2000" placeholder="Što tražiš?"></label>
           <label>Opseg testiranja<textarea name="scope" required rows="3" maxlength="1000" placeholder="Dopuštene domene, ugovori i pravila..."></textarea></label>
-          <div class="form-row"><label>Nagrada (ETH)<input name="reward" required type="number" min="0.000001" step="any" placeholder="0.1"></label><label>Rok<input name="deadline" required type="datetime-local"></label></div>
+          <div class="form-row"><label>Nagrada za istraživača (ETH)<input name="reward" required type="number" min="0.000001" step="any" placeholder="0.1"></label><label>Rok<input name="deadline" required type="datetime-local"></label></div>
+          <p id="feePreview" class="form-intro">Provizija platforme: 5% povrh nagrade.</p>
           <button class="button button-light" type="submit">Objavi i položi nagradu</button>
         </form>
-        <div id="deployBox" class="deploy-box"><strong>Prvi korak: postavi ugovor</strong><p>Na lokalnoj mreži ga postavlja tvoj povezani novčanik.</p><button id="deployButton" class="button button-outline-light">Postavi BountyBoard</button></div>
+        <div id="deployBox" class="deploy-box"><strong>Prvi korak: postavi ugovor</strong><p>Na <span id="deployNetwork">lokalnoj mreži</span> ga postavlja tvoj povezani novčanik.</p><button id="deployButton" class="button button-outline-light">Postavi BountyBoard</button></div>
       </div>
     </section>
 
     <section id="inboxSection" class="section-wrap inbox-section" hidden><div class="section-head"><div><span class="section-kicker">PRIVATNE PRIJAVE</span><h2>Pristigle prijave</h2></div></div><div id="inbox"></div></section>
   </main>
-  <footer><span>✳ PATCHBOARD.</span><span>Lokalni hackathon MVP · prijave izvan lanca</span></footer>
+  <footer><span>✳ BOUNTYBOARD.</span><span><span id="footerNetwork">Lokalni hackathon MVP</span> · prijave izvan lanca</span></footer>
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="/ethers.js"></script><script type="module" src="/app.js"></script>
 </body>

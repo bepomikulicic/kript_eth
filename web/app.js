@@ -4,6 +4,7 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 let state = { contractAddress: null, bounties: [] };
 let provider, signer, account, contract, artifact;
+let configPromise, config;
 let activeInboxBountyId = null;
 let awardPending = false;
 let myReportsAuth = null;
@@ -31,6 +32,27 @@ function post(path, value) {
   return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
 }
 
+async function getConfig() {
+  configPromise ??= api("/api/config");
+  config = await configPromise;
+  return config;
+}
+
+function bountyKey(id) {
+  return `patchboard-key-${config.chainId}-${state.contractAddress}-${id}`;
+}
+
+function updateFeePreview() {
+  if (!config) return;
+  const preview = $("#feePreview");
+  try {
+    const reward = ethers.parseEther($("#bountyForm [name='reward']").value);
+    if (reward <= 0n) throw new Error();
+    const fee = reward * BigInt(config.feeBps) / 10_000n;
+    preview.textContent = `Provizija platforme (${config.feeBps / 100}%): ${ethers.formatEther(fee)} ETH · ukupno za uplatu: ${ethers.formatEther(reward + fee)} ETH. Istraživač prima punu nagradu.`;
+  } catch { preview.textContent = `Provizija platforme: ${config.feeBps / 100}% povrh nagrade.`; }
+}
+
 function toBase64(bytes) {
   let binary = "";
   for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
@@ -48,10 +70,11 @@ async function getArtifact() {
 
 async function connect() {
   if (!window.ethereum) throw new Error("Instaliraj MetaMask ili drugi Ethereum novčanik.");
+  const appConfig = await getConfig();
   const nextProvider = new ethers.BrowserProvider(window.ethereum);
   await nextProvider.send("eth_requestAccounts", []);
   const network = await nextProvider.getNetwork();
-  if (network.chainId !== 31337n) throw new Error("Prebaci novčanik na lokalni Hardhat (chain ID 31337).");
+  if (network.chainId !== BigInt(appConfig.chainId)) throw new Error(`Prebaci novčanik na ${appConfig.network === "sepolia" ? "Sepoliju" : "lokalni Hardhat"} (chain ID ${appConfig.chainId}).`);
   provider = nextProvider;
   signer = await provider.getSigner();
   account = await signer.getAddress();
@@ -96,10 +119,19 @@ async function requireWallet() {
 }
 
 async function load() {
+  const appConfig = await getConfig();
   state = await api("/api/state");
   contract = state.contractAddress && !state.staleContract && provider ? new ethers.Contract(state.contractAddress, (await getArtifact()).abi, signer) : null;
   $("#deployBox").hidden = Boolean(state.contractAddress);
   $("#staleChainNotice").hidden = !state.staleContract;
+  $("#networkLabel").textContent = appConfig.network === "sepolia" ? "SEPOLIA TESTNET" : "LOKALNI WEB3 DEMO";
+  $("#deployNetwork").textContent = appConfig.network === "sepolia" ? "Sepoliji" : "lokalnoj mreži";
+  $("#reportsNetwork").textContent = appConfig.network === "sepolia" ? "Sepoliji" : "lokalnom lancu";
+  $("#footerNetwork").textContent = appConfig.network === "sepolia" ? "Sepolia testnet" : "Lokalni hackathon MVP";
+  $("#staleChainNotice").textContent = appConfig.network === "sepolia" ?
+    "Spremljeni ugovor nije nova verzija ili ne postoji na Sepoliji. Provjeri RPC i podatke za Sepoliju." :
+    "Spremljeni ugovor nije nova verzija ili ne postoji na lokalnom lancu. Zaustavi web, pokreni npm run reset:local, zatim ponovno pokreni web i postavi novi ugovor.";
+  updateFeePreview();
   await render();
 }
 
@@ -114,7 +146,7 @@ function bountyDisplay(bounty) {
   const onchain = bounty.chain;
   const isOrganizer = account?.toLowerCase() === bounty.organizer.toLowerCase();
   const open = onchain?.status === 0 && onchain.deadline > Date.now() / 1000;
-  const status = state.staleContract ? "● UGOVOR NEDOSTAJE" : !onchain ? "● MREŽA NEDOSTUPNA"
+  const status = state.staleContract ? "● UGOVOR NIJE SPREMAN" : !onchain ? "● MREŽA NEDOSTUPNA"
     : onchain.status === 1 ? "● ISPLAĆEN" : onchain.status === 2 ? "● VRAĆEN"
     : onchain.status === 3 ? "● ZAUSTAVLJEN" : open ? "● OTVOREN" : "● ROK ISTEKAO";
   return { onchain, isOrganizer, open, status };
@@ -193,6 +225,8 @@ async function renderProgramDetail(id, scroll) {
   $("#detailOrganizerName").textContent = "Organizator programa";
   $("#detailOrganizerAddress").textContent = bounty.organizer;
   $("#detailReward").textContent = onchain ? `${ethers.formatEther(onchain.reward)} ETH` : "—";
+  $("#detailPlatformFee").textContent = onchain ?
+    `${ethers.formatEther(BigInt(onchain.reward) * BigInt(config.feeBps) / 10_000n)} ETH (${onchain.status === 1 ? "isplaćena" : onchain.status === 2 ? "vraćena" : "u pologu"})` : "—";
   $("#detailDeadline").textContent = onchain ? new Date(onchain.deadline * 1000).toLocaleString("hr-HR") : "—";
   $("#detailCreated").textContent = bounty.createdAt ? new Date(bounty.createdAt).toLocaleDateString("hr-HR") : "—";
   $("#detailEscrow").textContent = !onchain ? "Nedostupno" : onchain.status === 1 ? "Isplaćena"
@@ -226,7 +260,7 @@ async function renderProgramDetail(id, scroll) {
       actions.append(refund);
     }
   }
-  $("#detailActionHint").textContent = state.staleContract ? "Stari ugovor više ne postoji na lokalnom lancu."
+  $("#detailActionHint").textContent = state.staleContract ? "Spremljeni ugovor nije nova verzija ili ne postoji na odabranoj mreži."
     : !onchain ? "Podaci o ugovoru trenutačno nisu dostupni."
     : open ? "Nagrada je osigurana u ugovoru do isplate ili isteka roka."
     : onchain.status === 3 && onchain.deadline > Date.now() / 1000 ? "Nove prijave su zatvorene; postojeće se još mogu isplatiti do roka."
@@ -292,7 +326,7 @@ async function loadMyReports(silent = false) {
       const descriptions = { pending: "Organizator još nije dodijelio nagradu.",
         awarded: "Ova prijava je odabrana i isplaćena.",
         account_rewarded: "Tvoja adresa primila je nagradu. Za ovu isplatu nije zabilježena točna prijava.",
-        not_selected: "Ova prijava nije dobila nagradu.", unknown: "Podaci s lokalnog lanca trenutačno nisu dostupni." };
+        not_selected: "Ova prijava nije dobila nagradu.", unknown: "Podaci s odabrane mreže trenutačno nisu dostupni." };
       const card = element("article", "my-report-card");
       card.append(element("span", `my-report-status ${report.status}`, labels[report.status] || "STATUS NEDOSTUPAN"),
         element("h3", "", report.bountyTitle),
@@ -345,13 +379,14 @@ async function submitComment(event) {
 async function deployPlatform() {
   await requireWallet();
   if (state.contractAddress) return;
+  const appConfig = await getConfig();
   const { abi, bytecode } = await getArtifact();
   const factory = new ethers.ContractFactory(abi, bytecode, signer);
   toast("Potvrdi postavljanje ugovora u novčaniku...");
-  const deployed = await factory.deploy();
+  const deployed = await factory.deploy(appConfig.feeRecipient);
   await deployed.waitForDeployment();
   await post("/api/platform", { address: await deployed.getAddress() });
-  toast("Ugovor je postavljen na lokalnu mrežu.");
+  toast(`Ugovor je postavljen na ${appConfig.network === "sepolia" ? "Sepoliju" : "lokalnu mrežu"}.`);
   await load();
 }
 
@@ -359,7 +394,9 @@ async function createBounty(event) {
   event.preventDefault();
   const form = event.currentTarget;
   await requireWallet();
-  if (state.staleContract) throw new Error("Stari ugovor ne postoji na lokalnom lancu. Arhiviraj lokalne podatke naredbom npm run reset:local.");
+  if (state.staleContract) throw new Error(config.network === "sepolia" ?
+    "Spremljeni ugovor nije nova verzija ili ne postoji na Sepoliji. Provjeri Sepolia podatke." :
+    "Spremljeni ugovor nije nova verzija ili ne postoji na lokalnom lancu. Arhiviraj lokalne podatke naredbom npm run reset:local.");
   if (!contract) throw new Error("Najprije postavi BountyBoard ugovor.");
   const data = new FormData(form);
   const title = String(data.get("title")).trim();
@@ -371,13 +408,16 @@ async function createBounty(event) {
   const publicKey = await crypto.subtle.exportKey("jwk", keys.publicKey);
   const privateKey = await crypto.subtle.exportKey("jwk", keys.privateKey);
   const id = Number(await contract.nextBountyId());
+  const appConfig = await getConfig();
+  const reward = ethers.parseEther(String(data.get("reward")));
+  const fee = reward * BigInt(appConfig.feeBps) / 10_000n;
   toast("Potvrdi polaganje nagrade u novčaniku...");
-  const tx = await contract.createBounty(`local://bounty/${id}`, deadline, { value: ethers.parseEther(String(data.get("reward"))) });
+  const tx = await contract.createBounty(`${appConfig.metadataPrefix}${id}`, deadline, reward, { value: reward + fee });
   const receipt = await tx.wait();
   const eventLog = receipt.logs.map((log) => { try { return contract.interface.parseLog(log); } catch { return null; } }).find((log) => log?.name === "BountyCreated");
   const createdId = Number(eventLog.args.id);
-  localStorage.setItem(`patchboard-key-${createdId}`, JSON.stringify(privateKey));
-  const metadata = { id: createdId, organizer: account, title, description, scope, publicKey };
+  localStorage.setItem(bountyKey(createdId), JSON.stringify(privateKey));
+  const metadata = { id: createdId, organizer: account, title, description, scope, publicKey, txHash: receipt.hash };
   await post("/api/bounties", { ...metadata, signature: await signer.signMessage(JSON.stringify(metadata)) });
   form.reset();
   toast("Natječaj je objavljen. Sačuvaj ovaj preglednik za čitanje prijava.");
@@ -410,7 +450,8 @@ async function submitReport(event) {
 async function showReports(bounty) {
   await requireWallet();
   if (account.toLowerCase() !== bounty.organizer.toLowerCase()) throw new Error("Samo organizator može čitati prijave.");
-  const stored = localStorage.getItem(`patchboard-key-${bounty.id}`);
+  const stored = localStorage.getItem(bountyKey(bounty.id)) ||
+    (config.network === "local" ? localStorage.getItem(`patchboard-key-${bounty.id}`) : null);
   if (!stored) throw new Error("Privatni ključ za ovaj natječaj nije u ovom pregledniku.");
   const key = await crypto.subtle.importKey("jwk", JSON.parse(stored), { name: "RSA-OAEP", hash: "SHA-256" }, false, ["decrypt"]);
   const request = { bountyId: bounty.id, organizer: account, timestamp: Date.now() };
@@ -524,6 +565,7 @@ $("#detailBackButton").addEventListener("click", () => {
 });
 $("#deployButton").addEventListener("click", handle(deployPlatform));
 $("#bountyForm").addEventListener("submit", handle(createBounty));
+$("#bountyForm [name='reward']").addEventListener("input", updateFeePreview);
 $("#reportForm").addEventListener("submit", handle(submitReport));
 $("#commentForm").addEventListener("submit", handle(submitComment));
 $("#myReportsRefreshButton").addEventListener("click", handle(() => loadMyReports()));

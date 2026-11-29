@@ -15,6 +15,7 @@ const otherReporter = await provider.getSigner(2);
 const organizerAddress = await organizer.getAddress();
 const reporterAddress = await reporter.getAddress();
 const otherReporterAddress = await otherReporter.getAddress();
+const platformAddress = "0x5f0E9645e3d3c915a6f3dd9bF35806ac64B166fD";
 const artifact = JSON.parse(await readFile("artifacts/contracts/BountyBoard.sol/BountyBoard.json", "utf8"));
 
 async function post(path, payload) {
@@ -33,7 +34,7 @@ async function mine(wallet = reporter, address = reporterAddress) {
   return result;
 }
 
-const deployed = await new ContractFactory(artifact.abi, artifact.bytecode, organizer).deploy();
+const deployed = await new ContractFactory(artifact.abi, artifact.bytecode, organizer).deploy(platformAddress);
 await deployed.waitForDeployment();
 const address = await deployed.getAddress();
 await post("/api/platform", { address });
@@ -41,9 +42,10 @@ await post("/api/platform", { address });
 const keys = await subtle.generateKey({ name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["encrypt", "decrypt"]);
 const publicKey = await subtle.exportKey("jwk", keys.publicKey);
 const deadline = Math.floor(Date.now() / 1000) + 3600;
-const tx = await deployed.createBounty("local://bounty/0", deadline, { value: parseEther("1") });
-await tx.wait();
-const metadata = { id: 0, organizer: organizerAddress, title: "Smoke bounty", description: "Lokalni test", scope: "Testni ugovor", publicKey };
+const fee = parseEther("0.05");
+const tx = await deployed.createBounty("local://bounty/0", deadline, parseEther("1"), { value: parseEther("1.05") });
+const createReceipt = await tx.wait();
+const metadata = { id: 0, organizer: organizerAddress, title: "Smoke bounty", description: "Lokalni test", scope: "Testni ugovor", publicKey, txHash: createReceipt.hash };
 await post("/api/bounties", { ...metadata, signature: await organizer.signMessage(JSON.stringify(metadata)) });
 const state = await (await fetch(`${base}/api/state`)).json();
 assert.equal(state.bounties[0].chain.reward, parseEther("1").toString());
@@ -117,6 +119,7 @@ const clear = await subtle.decrypt({ name: "AES-GCM", iv: Buffer.from(reports[0]
 assert.deepEqual(JSON.parse(decoder.decode(clear)), plaintext);
 
 const awardReceipt = await (await deployed.award(0, reporterAddress)).wait();
+assert.equal(await provider.getBalance(platformAddress), fee);
 assert.equal((await deployed.bounties(0)).status, 1n);
 const awardedState = await (await fetch(`${base}/api/state`)).json();
 assert.equal(awardedState.bounties[0].chain.status, 1);
@@ -138,4 +141,4 @@ const notification = await mine();
 assert.equal(notification[0].status, "awarded");
 assert.equal(notification[0].awardedAmount, parseEther("1").toString());
 assert.equal(notification[0].txHash, awardReceipt.hash);
-console.log("Smoke test prošao: prijava na čekanju, zaštićen uvid, potvrđena isplata i spremljena obavijest.");
+console.log("Smoke test prošao: prijava, isplata pune nagrade, provizija platformi i spremljena obavijest.");
